@@ -1,6 +1,5 @@
 # Removes the "Secure Wipe" menu entry and the installed program.
-foreach ($cls in '*', 'Directory') {
-    Remove-Item -LiteralPath "HKCU:\Software\Classes\$cls\shell\SecureWipe" -Recurse -Force -ErrorAction SilentlyContinue
-}
-Remove-Item -Path (Join-Path $env:LOCALAPPDATA 'Programs\SecureWipe') -Recurse -Force -ErrorAction SilentlyContinue
+$exe = Join-Path $PSScriptRoot 'bin\SecureWipe.exe'
+if (-not (Test-Path $exe)) { & (Join-Path $PSScriptRoot 'build.ps1') }
+Start-Process $exe -ArgumentList '--uninstall', '--silent' -Wait
 Write-Host "Secure Wipe removed."

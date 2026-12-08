@@ -440,16 +440,13 @@ namespace SecureWipe
                 if (a == "--yes") yes = true;
                 else if (a == "--silent") { silent = true; yes = true; }
                 else if (a == "--selftest") return SelfTest.Run(i + 1 < args.Length ? args[i + 1] : Path.GetTempPath());
+                else if (a == "--install") { Application.EnableVisualStyles(); return Installer.Install(silent || args.Contains("--silent")); }
+                else if (a == "--uninstall") { Application.EnableVisualStyles(); return Installer.Uninstall(silent || args.Contains("--silent")); }
                 else paths.Add(a);
             }
 
             Application.EnableVisualStyles();
-            if (paths.Count == 0)
-            {
-                MessageBox.Show("Right-click a file or folder in Explorer and choose \"Secure Wipe\".\n\nUsage: SecureWipe.exe [--yes] [--silent] <path> [<path> ...]",
-                    "Secure Wipe", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return 0;
-            }
+            if (paths.Count == 0) return Installer.Interactive(); // double-clicked: offer install / uninstall
 
             // Explorer starts one process per selected item. The first one collects the
             // others' paths over a named pipe so the user gets ONE confirmation.
@@ -653,6 +650,105 @@ namespace SecureWipe
                     " links=" + w.LinksRemoved + " errors=" + w.Errors.Count + (w.Cancel ? " (stopped)" : "") + Environment.NewLine);
             }
             catch { }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Installer: double-click the exe to add/remove the right-click entry.
+    // Per-user only (HKCU + %LOCALAPPDATA%), no admin rights needed.
+    // ------------------------------------------------------------------
+    static class Installer
+    {
+        const string Title = "Secure Wipe";
+        static readonly string[] MenuKeys = { @"Software\Classes\*\shell\SecureWipe", @"Software\Classes\Directory\shell\SecureWipe" };
+
+        static string InstallDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\SecureWipe"); }
+        }
+        static string InstalledExe { get { return Path.Combine(InstallDir, "SecureWipe.exe"); } }
+
+        static bool IsInstalled()
+        {
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(MenuKeys[0])) return k != null;
+        }
+
+        public static int Interactive()
+        {
+            if (IsInstalled())
+            {
+                DialogResult r = MessageBox.Show(
+                    "Secure Wipe is installed.\n\nTo use it, right-click any file or folder in Explorer and choose \"Secure Wipe\"." +
+                    "\n(On Windows 11: right-click > Show more options.)\n\n" +
+                    "Yes = reinstall / update\nNo = uninstall\nCancel = do nothing",
+                    Title, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button3);
+                if (r == DialogResult.Yes) return Install(false);
+                if (r == DialogResult.No) return Uninstall(false);
+                return 0;
+            }
+            if (MessageBox.Show(
+                    "Add \"Secure Wipe\" to the right-click menu for files and folders?\n\n" +
+                    "- Installs for your user only (no admin needed)\n" +
+                    "- Copies this program to " + InstallDir + "\n" +
+                    "- No internet access, no background process\n\n" +
+                    "Run this file again any time to uninstall.",
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
+            return Install(false);
+        }
+
+        public static int Install(bool silent)
+        {
+            try
+            {
+                Directory.CreateDirectory(InstallDir);
+                string self = Application.ExecutablePath;
+                if (!string.Equals(Path.GetFullPath(self), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase))
+                    File.Copy(self, InstalledExe, true);
+
+                foreach (string key in MenuKeys)
+                {
+                    using (RegistryKey k = Registry.CurrentUser.CreateSubKey(key))
+                    {
+                        k.SetValue("", "Secure Wipe");
+                        k.SetValue("Icon", @"%SystemRoot%\System32\shell32.dll,31", RegistryValueKind.ExpandString);
+                        k.SetValue("MultiSelectModel", "Player");
+                        k.SetValue("Position", "Bottom");
+                    }
+                    using (RegistryKey c = Registry.CurrentUser.CreateSubKey(key + @"\command"))
+                        c.SetValue("", "\"" + InstalledExe + "\" \"%1\"");
+                }
+                if (!silent)
+                    MessageBox.Show("Installed!\n\nRight-click any file or folder in Explorer and choose \"Secure Wipe\".\n(On Windows 11: right-click > Show more options.)\n\nYou can delete the file you just ran; a copy has been installed.",
+                        Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                if (!silent) MessageBox.Show("Install failed: " + ex.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 4;
+            }
+        }
+
+        public static int Uninstall(bool silent)
+        {
+            foreach (string key in MenuKeys)
+                try { Registry.CurrentUser.DeleteSubKeyTree(key, false); } catch { }
+
+            bool leftover = false;
+            try
+            {
+                if (string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase))
+                    leftover = true; // a running program cannot delete itself
+                else if (Directory.Exists(InstallDir))
+                    Directory.Delete(InstallDir, true);
+            }
+            catch { leftover = true; }
+
+            if (!silent)
+                MessageBox.Show("Secure Wipe has been removed from the right-click menu." +
+                    (leftover ? "\n\nYou can delete this leftover folder by hand:\n" + InstallDir : ""),
+                    Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 0;
         }
     }
 

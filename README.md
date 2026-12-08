@@ -51,28 +51,36 @@ No tool that works on individual files can *guarantee* erasure on every kind of 
 - **System Restore, shadow copies and backups** may hold older versions.
 - **NTFS-compressed files and ReFS volumes** may write new data to new locations. The app warns you about these.
 
-## Install
+## Install (easy way)
 
-Open PowerShell in this folder:
+1. Download **`SecureWipe.exe`** from the [latest release](../../releases/latest).
+2. Double-click it and choose **Yes**.
+3. Done. Right-click any file or folder and choose **Secure Wipe**. On Windows 11, it's under **Show more options**.
+
+To **uninstall**, double-click `SecureWipe.exe` again and choose **No (uninstall)**.
+
+> **"Windows protected your PC"?** The exe isn't code-signed (signing certificates cost money), so SmartScreen warns about it. Click **More info → Run anyway**. If you'd rather not trust a downloaded exe, use the build-it-yourself option below. The release notes include the file's SHA-256 so you can check it with `Get-FileHash SecureWipe.exe`.
+
+It installs for your user only, into `%LOCALAPPDATA%\Programs\SecureWipe`. It needs no admin rights and doesn't download anything.
+
+## Install (build it yourself)
+
+If you don't want to trust a prebuilt exe, build it from the source in this repo. Open PowerShell in this folder:
 
 ```powershell
-.\build.ps1      # compiles bin\SecureWipe.exe using Windows' built-in C# compiler
-.\install.ps1    # copies it to %LOCALAPPDATA%\Programs\SecureWipe and adds the menu entry
-```
-
-On Windows 11, the menu entry is under **Show more options**.
-
-To remove it:
-
-```powershell
-.\uninstall.ps1
+.\build.ps1      # compiles bin\SecureWipe.exe with Windows' built-in C# compiler
+.\install.ps1    # installs it and adds the right-click entry
+.\uninstall.ps1  # removes it again
 ```
 
 ## Command line
 
 ```
+SecureWipe.exe                 double-click: install / uninstall
 SecureWipe.exe [--yes] [--silent] <path> [<path> ...]
-  --yes       skip the confirmation dialog
-  --silent    no windows at all; exit code 0 = success
-  --selftest  <folder>  checks that the overwrite really replaces the bytes
+  --yes        skip the confirmation dialog
+  --silent     no windows at all; exit code 0 = success
+  --install    add the right-click entry (with --silent: no dialogs)
+  --uninstall  remove it
+  --selftest <folder>  checks that the overwrite really replaces the bytes
 ```
